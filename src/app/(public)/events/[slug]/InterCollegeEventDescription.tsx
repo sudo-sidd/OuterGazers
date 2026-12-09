@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   Calendar,
@@ -39,6 +40,37 @@ export default function InterCollegeEventDescription({ event }: { event: EventIt
               <h1 className="mb-5 text-4xl font-bold uppercase leading-tight tracking-tight sm:text-5xl md:text-7xl">
                 {event.title}
               </h1>
+              <div className="mb-7 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-zinc-800 bg-black/40 px-5 py-4">
+                <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-500">
+                  In collaboration with
+                </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <Image
+                      src="/images/krafton-india.png"
+                      alt="KRAFTON India"
+                      width={512}
+                      height={512}
+                      className="h-9 w-9 rounded-md object-contain"
+                    />
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                      KRAFTON India
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Image
+                      src="/images/gdai-icon.svg"
+                      alt="Game Developer Association of India"
+                      width={247}
+                      height={49}
+                      className="h-7 w-auto"
+                    />
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                      Game Developer Association of India
+                    </span>
+                  </div>
+                </div>
+              </div>
               <p className="mb-7 max-w-3xl text-base leading-relaxed text-zinc-300 md:text-lg">
                 {event.subtitle}. Build a small game onsite in 24 hours, with five
                 themes revealed at the Day 1 kickoff.
@@ -125,12 +157,9 @@ export default function InterCollegeEventDescription({ event }: { event: EventIt
             <p className="text-[10px] font-bold uppercase tracking-[0.3em] text-[#00b4d8]">
               Prize Pool
             </p>
-            <h2 className="mt-2 text-3xl font-bold">₹18,000 estimated prize pool</h2>
-            <p className="mt-2 text-xs text-zinc-500">
-              Prize pool estimate based on planned registrations.
-            </p>
+            <h2 className="mt-2 text-3xl font-bold">₹10,000 prize pool</h2>
           </div>
-          <div className="grid gap-4 md:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2">
             {event.prizes.map((prize) => (
               <article
                 key={prize.place}

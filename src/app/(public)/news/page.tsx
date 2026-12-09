@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
+import Image from "next/image";
 import {
   Diamond, Trophy, MapPin, Calendar, Users,
   Sparkles, ChevronRight, Utensils,
@@ -190,6 +191,40 @@ function EventCard({
                 {event.subtitle}
               </p>
             </div>
+
+            {event.id === "intercollege-gamejam-2026" && (
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-zinc-800 bg-black/40 px-5 py-4">
+                <span className="text-[9px] font-bold uppercase tracking-[0.25em] text-zinc-500">
+                  In collaboration with
+                </span>
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-3">
+                    <Image
+                      src="/images/krafton-india.png"
+                      alt="KRAFTON India"
+                      width={512}
+                      height={512}
+                      className="h-9 w-9 object-contain"
+                    />
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                      KRAFTON India
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Image
+                      src="/images/gdai-icon.svg"
+                      alt="Game Developer Association of India"
+                      width={247}
+                      height={49}
+                      className="h-7 w-auto"
+                    />
+                    <span className="text-xs font-bold uppercase tracking-wider text-zinc-300">
+                      Game Developer Association of India
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div
               className="h-px w-full max-w-sm"

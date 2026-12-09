@@ -239,7 +239,7 @@ export const INTERCOLLEGE_GAME_JAM: EventItem = {
   theme: "5 themes announced at the jam",
   themeDescription:
     "All five official themes will be announced at 9:00 AM on Day 1. Teams create a small game within the 24-hour onsite jam window.",
-  totalPrizePool: "₹18,000 estimated",
+  totalPrizePool: "₹10,000",
   targetAudience: "Undergraduate / bachelor's degree college students",
   countdownTarget: "2026-12-14T23:59:59+05:30",
   countdownLabel: "Registrations Close In",
@@ -289,22 +289,16 @@ export const INTERCOLLEGE_GAME_JAM: EventItem = {
   ],
   prizes: [
     {
-      place: "Overall Winner",
-      reward: "₹12,000",
-      perks: ["Awarded to the team with the strongest overall game and player experience."],
+      place: "First Prize",
+      reward: "₹6,000",
+      perks: ["Awarded to the winning team."],
       gradient: "from-[#00b4d8] to-[#7c3aed]",
     },
     {
-      place: "Best Art",
-      reward: "₹3,000",
-      perks: ["Recognizes visual identity, asset quality, lighting, and cohesive artistic direction."],
+      place: "Second Prize",
+      reward: "₹4,000",
+      perks: ["Awarded to the runner-up team."],
       gradient: "from-[#7c3aed] to-[#d946ef]",
-    },
-    {
-      place: "Best Game Mechanic",
-      reward: "₹3,000",
-      perks: ["Recognizes an inventive core mechanic and strong gameplay implementation."],
-      gradient: "from-[#06b6d4] to-[#3b82f6]",
     },
   ],
   rules: [
