@@ -5,7 +5,6 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import EventAnnouncementPopup from "@/components/events/EventAnnouncementPopup";
 
 const NAV_LINKS = [
   { name: "Our Work", href: "/#work" },
@@ -49,7 +48,6 @@ export default function Navbar() {
 
   return (
     <>
-      <EventAnnouncementPopup />
       <motion.nav
         initial={{ y: -100 }}
         animate={{ y: 0 }}

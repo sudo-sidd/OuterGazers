@@ -63,7 +63,7 @@ class Particle {
     this.interactionRadius = interactionRadius;
   }
 
-  update(mouseX: number, mouseY: number) {
+  update(mouseX: number, mouseY: number): boolean {
     const dx = mouseX - this.x;
     const dy = mouseY - this.y;
     const distance = Math.sqrt(dx * dx + dy * dy);
@@ -93,24 +93,10 @@ class Particle {
     this.vx *= 0.86;
     this.vy *= 0.86;
 
-    // Subtle micro-settle jitter when resting close to home
-    const distToOrigin = Math.sqrt(
-      Math.pow(this.x - this.originX, 2) + Math.pow(this.y - this.originY, 2)
-    );
-    if (distToOrigin < 1 && Math.random() > 0.96) {
-      this.vx += (Math.random() - 0.5) * 0.2;
-      this.vy += (Math.random() - 0.5) * 0.2;
-    }
-
     this.x += this.vx;
     this.y += this.vy;
-  }
 
-  draw(ctx: CanvasRenderingContext2D) {
-    ctx.fillStyle = this.color;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
-    ctx.fill();
+    return Math.abs(this.vx) > 0.01 || Math.abs(this.vy) > 0.01;
   }
 }
 
@@ -133,17 +119,24 @@ export function CursorDrivenParticleTypography({
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationFrameId: number;
+    let animationFrameId = 0;
     let particles: Particle[] = [];
 
     let mouseX = -1000;
     let mouseY = -1000;
+    let pointerTimeoutId = 0;
 
     let containerWidth = 0;
     let containerHeight = 0;
+
+    const scheduleAnimation = () => {
+      if (!animationFrameId) {
+        animationFrameId = requestAnimationFrame(animate);
+      }
+    };
 
     const init = () => {
       const container = containerRef.current;
@@ -154,7 +147,7 @@ export function CursorDrivenParticleTypography({
 
       if (containerWidth === 0 || containerHeight === 0) return;
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = 1;
       canvas.width = containerWidth * dpr;
       canvas.height = containerHeight * dpr;
       canvas.style.width = `${containerWidth}px`;
@@ -245,39 +238,76 @@ export function CursorDrivenParticleTypography({
           }
         }
       }
+
+      scheduleAnimation();
     };
 
-    const animate = () => {
+    const animate = (time: number) => {
+      animationFrameId = 0;
       ctx.clearRect(0, 0, containerWidth, containerHeight);
 
+      let isMoving = false;
+      ctx.beginPath();
       for (let i = 0; i < particles.length; i++) {
-        particles[i].update(mouseX, mouseY);
-        particles[i].draw(ctx);
+        const particle = particles[i];
+        isMoving = particle.update(mouseX, mouseY) || isMoving;
+        if (particle.color === gazerColor) continue;
+        ctx.moveTo(particle.x + particle.size, particle.y);
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
       }
-      animationFrameId = requestAnimationFrame(animate);
+      ctx.fillStyle = color;
+      ctx.fill();
+
+      ctx.beginPath();
+      for (let i = 0; i < particles.length; i++) {
+        const particle = particles[i];
+        if (particle.color !== gazerColor) continue;
+        ctx.moveTo(particle.x + particle.size, particle.y);
+        ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = gazerColor;
+      ctx.fill();
+
+      if (isMoving) scheduleAnimation();
+    };
+
+    const releasePointer = () => {
+      pointerTimeoutId = 0;
+      mouseX = -1000;
+      mouseY = -1000;
+      scheduleAnimation();
+    };
+
+    const keepPointerActive = () => {
+      window.clearTimeout(pointerTimeoutId);
+      pointerTimeoutId = window.setTimeout(releasePointer, 100);
     };
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       const padding = Math.max(60, interactionRadius);
+      let nextMouseX = -1000;
+      let nextMouseY = -1000;
       if (
         e.clientX >= rect.left - padding &&
         e.clientX <= rect.right + padding &&
         e.clientY >= rect.top - padding &&
         e.clientY <= rect.bottom + padding
       ) {
-        mouseX = e.clientX - rect.left;
-        mouseY = e.clientY - rect.top;
-      } else {
-        mouseX = -1000;
-        mouseY = -1000;
+        nextMouseX = e.clientX - rect.left;
+        nextMouseY = e.clientY - rect.top;
       }
+      if (nextMouseX === mouseX && nextMouseY === mouseY) return;
+      mouseX = nextMouseX;
+      mouseY = nextMouseY;
+      keepPointerActive();
+      scheduleAnimation();
     };
 
     const handleMouseLeave = () => {
-      mouseX = -1000;
-      mouseY = -1000;
+      window.clearTimeout(pointerTimeoutId);
+      releasePointer();
     };
 
     const handleTouchMove = (e: TouchEvent) => {
@@ -285,11 +315,13 @@ export function CursorDrivenParticleTypography({
       const rect = canvas.getBoundingClientRect();
       mouseX = e.touches[0].clientX - rect.left;
       mouseY = e.touches[0].clientY - rect.top;
+      keepPointerActive();
+      scheduleAnimation();
     };
 
     const handleTouchEnd = () => {
-      mouseX = -1000;
-      mouseY = -1000;
+      window.clearTimeout(pointerTimeoutId);
+      releasePointer();
     };
 
     const handleResize = () => {
@@ -299,7 +331,6 @@ export function CursorDrivenParticleTypography({
     // Initialize after layout and fonts are ready
     const timeoutId = setTimeout(() => {
       init();
-      animate();
     }, 60);
 
     if (document.fonts && document.fonts.ready) {
@@ -316,14 +347,6 @@ export function CursorDrivenParticleTypography({
       resizeObserver.observe(containerRef.current);
     }
 
-    const themeObserver = new MutationObserver(() => {
-      init();
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class"],
-    });
-
     window.addEventListener("mousemove", handleMouseMove, { passive: true });
     document.addEventListener("mouseleave", handleMouseLeave);
     canvas.addEventListener("touchstart", handleTouchMove, { passive: true });
@@ -332,8 +355,8 @@ export function CursorDrivenParticleTypography({
 
     return () => {
       clearTimeout(timeoutId);
+      window.clearTimeout(pointerTimeoutId);
       resizeObserver.disconnect();
-      themeObserver.disconnect();
       window.removeEventListener("mousemove", handleMouseMove);
       document.removeEventListener("mouseleave", handleMouseLeave);
       canvas.removeEventListener("touchstart", handleTouchMove);

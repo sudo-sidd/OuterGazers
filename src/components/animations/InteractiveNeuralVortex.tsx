@@ -4,11 +4,6 @@ import React, { useEffect, useRef } from "react";
 
 export interface InteractiveNeuralVortexProps {
   /**
-   * Number of visual layers rendered in the vortex (1, 2, or 3).
-   * Default is 3 for full cosmic depth.
-   */
-  layers?: 1 | 2 | 3;
-  /**
    * Subtle master opacity multiplier for the canvas (0.0 to 1.0).
    * Default is 0.55 to keep it atmospheric and not too loud.
    */
@@ -25,7 +20,6 @@ export interface InteractiveNeuralVortexProps {
 }
 
 export default function InteractiveNeuralVortex({
-  layers = 3,
   opacity = 0.55,
   speed = 1.0,
   className = "",
@@ -44,16 +38,8 @@ export default function InteractiveNeuralVortex({
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    // Detect mobile or touch devices for ultra-lightweight rendering
-    const isMobileDevice =
-      window.innerWidth < 768 ||
-      ("ontouchstart" in window) ||
-      (navigator.maxTouchPoints > 0) ||
-      (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
-
-    // Dynamic layer clamping: 1 layer on mobile for silky-smooth 60-120fps
-    const effectiveLayers = isMobileDevice ? 1 : Math.min(3, Math.max(1, layers));
-    const shaderIterations = isMobileDevice ? 4 : 8;
+    const effectiveLayers = 1;
+    const shaderIterations = 4;
 
     // Initialize pointer to center of viewport
     const initialCenterX = window.innerWidth * 0.5;
@@ -265,8 +251,6 @@ export default function InteractiveNeuralVortex({
     gl.uniform1f(uActiveLayers, effectiveLayers);
     gl.uniform1f(uIntensity, 1.0);
 
-    // Canvas scaling: On mobile devices, downscale internal resolution to 0.45x
-    // which drops GPU fill-rate by 75-80% while retaining ambient cosmic beauty!
     const resizeCanvas = () => {
       const isMobile =
         window.innerWidth < 768 ||
@@ -274,7 +258,7 @@ export default function InteractiveNeuralVortex({
         (navigator.maxTouchPoints > 0) ||
         (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
-      const dpr = isMobile ? 0.45 : Math.min(window.devicePixelRatio || 1, 1.25);
+      const dpr = isMobile ? 0.45 : 0.65;
       const width = window.innerWidth;
       const height = window.innerHeight;
 
@@ -314,40 +298,46 @@ export default function InteractiveNeuralVortex({
     window.addEventListener("touchmove", handleTouchMove, { passive: true });
 
     // Render loop with Auto-Pause when tab is hidden or when Modal is open
-    let isTabVisible = true;
-    let isModalOpen = false;
+    let isTabVisible = !document.hidden;
+    let isModalOpen = document.body.classList.contains("modal-open");
+
+    const scheduleRender = () => {
+      if (!animationRef.current && isTabVisible && !isModalOpen) {
+        animationRef.current = requestAnimationFrame(render);
+      }
+    };
 
     const handleVisibilityChange = () => {
       isTabVisible = !document.hidden;
+      if (isTabVisible) scheduleRender();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const handleModalToggle = (e: Event) => {
       const customEvt = e as CustomEvent<{ open: boolean }>;
       isModalOpen = !!customEvt.detail?.open || document.body.classList.contains("modal-open");
+      if (!isModalOpen) scheduleRender();
     };
     window.addEventListener("outergazers:modal-open", handleModalToggle);
 
     let lastFrameTime = 0;
-    const frameInterval = isMobileDevice ? 1000 / 45 : 0; // 45fps cap on mobile saves battery and eliminates heat
+    const frameInterval = 1000 / 30;
 
     const render = (time: number) => {
-      // Completely pause render loop if tab is inactive or modal is open
+      animationRef.current = null;
       if (!isTabVisible || isModalOpen || document.body.classList.contains("modal-open")) {
-        animationRef.current = requestAnimationFrame(render);
         return;
       }
 
-      if (frameInterval > 0) {
-        const delta = time - lastFrameTime;
-        if (delta < frameInterval) {
-          animationRef.current = requestAnimationFrame(render);
-          return;
-        }
-        lastFrameTime = time - (delta % frameInterval);
+      const delta = time - lastFrameTime;
+      if (delta < frameInterval) {
+        scheduleRender();
+        return;
       }
+      lastFrameTime = time - (delta % frameInterval);
 
       const currentTime = performance.now() * speed;
+      const pointerEase = 1 - Math.pow(0.92, delta / (1000 / 60));
 
       // Gentle ambient drift if user has not yet interacted with pointer
       if (!pointerRef.current.hasInteracted) {
@@ -360,8 +350,8 @@ export default function InteractiveNeuralVortex({
       }
 
       // Smooth pointer lerp
-      pointerRef.current.x += (pointerRef.current.tX - pointerRef.current.x) * 0.08;
-      pointerRef.current.y += (pointerRef.current.tY - pointerRef.current.y) * 0.08;
+      pointerRef.current.x += (pointerRef.current.tX - pointerRef.current.x) * pointerEase;
+      pointerRef.current.y += (pointerRef.current.tY - pointerRef.current.y) * pointerEase;
 
       gl.uniform1f(uTime, currentTime);
       gl.uniform2f(
@@ -375,10 +365,10 @@ export default function InteractiveNeuralVortex({
       gl.uniform1f(uScrollProgress, scrollPos * 0.0008);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      animationRef.current = requestAnimationFrame(render);
+      scheduleRender();
     };
 
-    animationRef.current = requestAnimationFrame(render);
+    scheduleRender();
 
     // Cleanup resources
     return () => {
@@ -397,7 +387,7 @@ export default function InteractiveNeuralVortex({
       gl.deleteShader(vertexShader);
       gl.deleteShader(fragmentShader);
     };
-  }, [layers, speed]);
+  }, [speed]);
 
   return (
     <div

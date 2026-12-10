@@ -20,18 +20,20 @@ export default function StarfieldCanvas() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    let animationId: number;
+    let animationId = 0;
     const isMobile =
       window.innerWidth < 768 ||
       ("ontouchstart" in window) ||
       (navigator.maxTouchPoints > 0) ||
       (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
 
-    // 45 stars on mobile vs 200 on desktop ensures 0% CPU overhead
-    const STAR_COUNT = isMobile ? 45 : 200;
+    const STAR_COUNT = isMobile ? 30 : 100;
+    const frameInterval = 1000 / 30;
+    const frameScale = frameInterval / (1000 / 60);
     const stars: Star[] = [];
     let W = 0;
     let H = 0;
+    let lastFrameTime = 0;
 
     const resize = () => {
       W = canvas.width = window.innerWidth;
@@ -50,26 +52,36 @@ export default function StarfieldCanvas() {
       }
     };
 
-    let isTabVisible = true;
-    let isModalOpen = false;
+    let isTabVisible = !document.hidden;
+    let isModalOpen = document.body.classList.contains("modal-open");
+
+    const scheduleDraw = () => {
+      if (!animationId && isTabVisible && !isModalOpen) {
+        animationId = requestAnimationFrame(draw);
+      }
+    };
 
     const handleVisibilityChange = () => {
       isTabVisible = !document.hidden;
+      if (isTabVisible) scheduleDraw();
     };
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     const handleModalToggle = (e: Event) => {
       const customEvt = e as CustomEvent<{ open: boolean }>;
       isModalOpen = !!customEvt.detail?.open || document.body.classList.contains("modal-open");
+      if (!isModalOpen) scheduleDraw();
     };
     window.addEventListener("outergazers:modal-open", handleModalToggle);
 
-    const draw = () => {
-      // Pause completely if tab is not visible or modal is open
-      if (!isTabVisible || isModalOpen || document.body.classList.contains("modal-open")) {
-        animationId = requestAnimationFrame(draw);
+    const draw = (time: number) => {
+      animationId = 0;
+      if (!isTabVisible || isModalOpen || document.body.classList.contains("modal-open")) return;
+      if (time - lastFrameTime < frameInterval) {
+        scheduleDraw();
         return;
       }
+      lastFrameTime = time;
 
       ctx.clearRect(0, 0, W, H);
       ctx.save();
@@ -83,7 +95,7 @@ export default function StarfieldCanvas() {
       for (let i = 0; i < stars.length; i++) {
         const star = stars[i];
         star.pz = star.z;
-        star.z -= 1.8;
+        star.z -= 1.8 * frameScale;
 
         if (star.z <= 0) {
           star.x = Math.random() * W - W / 2;
@@ -128,12 +140,12 @@ export default function StarfieldCanvas() {
       }
 
       ctx.restore();
-      animationId = requestAnimationFrame(draw);
+      scheduleDraw();
     };
 
     resize();
     initStars();
-    draw();
+    scheduleDraw();
 
     const handleResize = () => {
       resize();

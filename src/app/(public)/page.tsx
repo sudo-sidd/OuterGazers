@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useState } from "react";
 import Link from "next/link";
-import { motion, useScroll, useTransform, AnimatePresence, useSpring } from "framer-motion";
+import { motion, useScroll, useTransform, AnimatePresence } from "framer-motion";
 import dynamic from "next/dynamic";
 import { Monitor, Layers, Gamepad2, FlaskConical, Diamond } from "lucide-react";
 import Image from "next/image";
@@ -40,20 +40,6 @@ export default function HomePage() {
   const heroY = useTransform(scrollYProgress, [0, 1], ["0%", "40%"]);
   const heroOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0]);
 
-  // Cursor and Tilt Interaction
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const springConfig = { damping: 20, stiffness: 100, mass: 1 };
-  const mouseXSpring = useSpring(0, springConfig);
-  const mouseYSpring = useSpring(0, springConfig);
-
-  const handleMouseMove = (x: number, y: number) => {
-    setMousePos({ x, y });
-    const tiltX = (x / window.innerWidth - 0.5) * 20; // max 10 deg tilt
-    const tiltY = (y / window.innerHeight - 0.5) * -20;
-    mouseXSpring.set(tiltX);
-    mouseYSpring.set(tiltY);
-  };
-
   // Contact Form State
   const [contactForm, setContactForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [contactSubmitting, setContactSubmitting] = useState(false);
@@ -82,7 +68,7 @@ export default function HomePage() {
   };
 
   return (
-    <main onMouseMove={(e) => handleMouseMove(e.clientX, e.clientY)} className="bg-transparent text-white overflow-hidden font-[family-name:var(--font-anta)]">
+    <main className="bg-transparent text-white overflow-hidden font-[family-name:var(--font-anta)]">
 
       {/* ═══════════════════════════════════════════
           1. HERO — STARFIELD + CINEMATIC REVEAL
@@ -132,8 +118,8 @@ export default function HomePage() {
 
           {/* Main title: Cursor-driven particle typography */}
           <motion.div
-            initial={{ opacity: 0, y: 80, filter: "blur(20px)" }}
-            animate={splashDone ? { opacity: 1, y: 0, filter: "blur(0px)" } : { opacity: 0, y: 80, filter: "blur(20px)" }}
+            initial={{ opacity: 0, y: 80 }}
+            animate={splashDone ? { opacity: 1, y: 0 } : { opacity: 0, y: 80 }}
             transition={{ duration: 1.4, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
             className="w-full max-w-[96vw] 2xl:max-w-[1850px] mx-auto h-[180px] sm:h-[260px] md:h-[400px] lg:h-[480px] xl:h-[540px] flex items-center justify-center relative my-2 px-2"
           >
@@ -142,7 +128,7 @@ export default function HomePage() {
               text="OUTERGAZERS"
               fontFamily="Orbitron, Anta, 'Space Grotesk', sans-serif"
               fontSize={280}
-              particleDensity={5.5}
+              particleDensity={10}
               particleSize={2.2}
               dispersionStrength={26}
               interactionRadius={85}
@@ -180,7 +166,7 @@ export default function HomePage() {
           >
             <Link
               href="#work"
-              className="group relative w-full sm:w-auto text-center px-8 py-3.5 sm:px-10 sm:py-4 overflow-hidden font-bold text-xs uppercase tracking-[0.25em] transition-all duration-500"
+              className="group relative w-full sm:w-auto text-center px-8 py-3.5 sm:px-10 sm:py-4 overflow-hidden font-bold text-xs uppercase tracking-[0.25em]"
               style={{ background: "#00b4d8", color: "#0a0a0a" }}
             >
               <span className="relative z-10">Explore Our Work</span>
@@ -188,7 +174,7 @@ export default function HomePage() {
             </Link>
             <Link
               href="#contact"
-              className="group w-full sm:w-auto text-center px-8 py-3.5 sm:px-10 sm:py-4 border border-zinc-700 hover:border-[#00b4d8] font-bold text-xs uppercase tracking-[0.25em] text-zinc-400 hover:text-[#00b4d8] transition-all duration-400"
+              className="group w-full sm:w-auto text-center px-8 py-3.5 sm:px-10 sm:py-4 border border-zinc-700 hover:border-[#00b4d8] font-bold text-xs uppercase tracking-[0.25em] text-zinc-400 hover:text-[#00b4d8] transition-colors duration-400"
             >
               Initiate Contact
             </Link>
@@ -230,7 +216,7 @@ export default function HomePage() {
       {/* ═══════════════════════════════════════════
           6. MANIFESTO / CTA
       ═══════════════════════════════════════════ */}
-      <section className="relative z-20 bg-[#0a0a0a]/80 backdrop-blur-md py-20 sm:py-28 md:py-36 px-4 sm:px-6 md:px-12 overflow-hidden">
+      <section className="relative z-20 bg-[#0a0a0a] py-20 sm:py-28 md:py-36 px-4 sm:px-6 md:px-12 overflow-hidden">
         {/* Big background text */}
         <div
           className="absolute inset-0 flex items-center justify-center pointer-events-none select-none overflow-hidden"
@@ -292,7 +278,7 @@ export default function HomePage() {
       {/* ═══════════════════════════════════════════
           7. ABOUT SECTION
       ═══════════════════════════════════════════ */}
-      <section id="about" className="relative z-20 bg-[#0a0a0a]/80 backdrop-blur-md py-20 sm:py-28 md:py-32 px-4 sm:px-6 md:px-12 border-t border-zinc-900">
+      <section id="about" className="relative z-20 bg-[#0a0a0a] py-20 sm:py-28 md:py-32 px-4 sm:px-6 md:px-12 border-t border-zinc-900">
         <div className="max-w-7xl mx-auto mb-16 sm:mb-24 md:mb-32">
           <motion.div
             initial={{ opacity: 0, y: 50 }}
@@ -348,7 +334,7 @@ export default function HomePage() {
       {/* ═══════════════════════════════════════════
           8. CONTACT SECTION
       ═══════════════════════════════════════════ */}
-      <section id="contact" className="relative z-20 bg-[#0a0a0a]/85 backdrop-blur-md py-20 sm:py-28 md:py-32 px-4 sm:px-6 md:px-12 border-t border-zinc-900">
+      <section id="contact" className="relative z-20 bg-[#0a0a0a] py-20 sm:py-28 md:py-32 px-4 sm:px-6 md:px-12 border-t border-zinc-900">
         <div className="max-w-7xl mx-auto">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 sm:gap-16 lg:gap-24">
             <motion.div
@@ -394,14 +380,14 @@ export default function HomePage() {
                     Comms Channels
                   </h3>
                   <div className="flex flex-wrap gap-4 sm:gap-6">
-                    <a href="#" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 sm:gap-3 text-zinc-400 hover:text-[#00b4d8] transition-all duration-300 group">
+                    <a href="#" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 sm:gap-3 text-zinc-400 hover:text-[#00b4d8] transition-colors duration-300 group">
                       <svg className="w-5 h-5 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
                       </svg>
                       <span className="font-[family-name:var(--font-kode)] text-[10px] font-bold uppercase tracking-widest">LinkedIn</span>
                     </a>
                     
-                    <a href="#" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 sm:gap-3 text-zinc-400 hover:text-[#00b4d8] transition-all duration-300 group">
+                    <a href="#" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2.5 sm:gap-3 text-zinc-400 hover:text-[#00b4d8] transition-colors duration-300 group">
                       <svg className="w-5 h-5 group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
                       </svg>
@@ -475,10 +461,10 @@ export default function HomePage() {
                     />
                     <label
                       htmlFor="contact-name"
-                      className={`absolute left-0 transition-all font-bold pointer-events-none uppercase tracking-widest ${
+                      className={`absolute left-0 top-3 transition-[transform,color,font-size] font-bold pointer-events-none uppercase tracking-widest ${
                         contactForm.name
-                          ? "-top-4 text-[10px] text-[#00b4d8]"
-                          : "top-3 text-sm text-zinc-500 peer-focus:-top-4 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
+                          ? "-translate-y-7 text-[10px] text-[#00b4d8]"
+                          : "translate-y-0 text-sm text-zinc-500 peer-focus:-translate-y-7 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
                       }`}
                     >
                       Name *
@@ -498,10 +484,10 @@ export default function HomePage() {
                     />
                     <label
                       htmlFor="contact-email"
-                      className={`absolute left-0 transition-all font-bold pointer-events-none uppercase tracking-widest ${
+                      className={`absolute left-0 top-3 transition-[transform,color,font-size] font-bold pointer-events-none uppercase tracking-widest ${
                         contactForm.email
-                          ? "-top-4 text-[10px] text-[#00b4d8]"
-                          : "top-3 text-sm text-zinc-500 peer-focus:-top-4 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
+                          ? "-translate-y-7 text-[10px] text-[#00b4d8]"
+                          : "translate-y-0 text-sm text-zinc-500 peer-focus:-translate-y-7 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
                       }`}
                     >
                       Email *
@@ -522,10 +508,10 @@ export default function HomePage() {
                   />
                   <label
                     htmlFor="contact-subject"
-                    className={`absolute left-0 transition-all font-bold pointer-events-none uppercase tracking-widest ${
+                    className={`absolute left-0 top-3 transition-[transform,color,font-size] font-bold pointer-events-none uppercase tracking-widest ${
                       contactForm.subject
-                        ? "-top-4 text-[10px] text-[#00b4d8]"
-                        : "top-3 text-sm text-zinc-500 peer-focus:-top-4 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
+                        ? "-translate-y-7 text-[10px] text-[#00b4d8]"
+                        : "translate-y-0 text-sm text-zinc-500 peer-focus:-translate-y-7 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
                     }`}
                   >
                     Subject *
@@ -545,10 +531,10 @@ export default function HomePage() {
                   ></textarea>
                   <label
                     htmlFor="contact-message"
-                    className={`absolute left-0 transition-all font-bold pointer-events-none uppercase tracking-widest ${
+                    className={`absolute left-0 top-3 transition-[transform,color,font-size] font-bold pointer-events-none uppercase tracking-widest ${
                       contactForm.message
-                        ? "-top-4 text-[10px] text-[#00b4d8]"
-                        : "top-3 text-sm text-zinc-500 peer-focus:-top-4 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
+                        ? "-translate-y-7 text-[10px] text-[#00b4d8]"
+                        : "translate-y-0 text-sm text-zinc-500 peer-focus:-translate-y-7 peer-focus:text-[10px] peer-focus:text-[#00b4d8]"
                     }`}
                   >
                     Message *
@@ -578,7 +564,7 @@ export default function HomePage() {
                       </>
                     )}
                   </span>
-                  <div className="absolute inset-0 h-full w-0 bg-[#00b4d8] group-hover:w-full transition-all duration-500 ease-out z-0"></div>
+                  <div className="absolute inset-0 h-full w-full origin-left scale-x-0 bg-[#00b4d8] transition-transform duration-500 ease-out group-hover:scale-x-100 z-0"></div>
                 </button>
               </form>
             </motion.div>
