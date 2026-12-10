@@ -354,7 +354,6 @@ export const INTERCOLLEGE_GAME_JAM: EventItem = {
 
 export const EVENTS_DATA: EventItem[] = [
   INTERCOLLEGE_GAME_JAM,
-  EMPTY_EVENT_TEMPLATE,
 ];
 
 export const FLAGSHIP_GAME_JAM: EventItem =
