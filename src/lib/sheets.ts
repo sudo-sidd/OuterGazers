@@ -74,7 +74,7 @@ async function postGameJamRegistration(
   registrationId: string,
   expectedStatus: string,
   customUrl?: string
-): Promise<{ success: boolean; message?: string }> {
+): Promise<{ success: boolean; message?: string; warning?: string }> {
   const targetUrl = customUrl || GOOGLE_SHEET_SCRIPT_URL;
   if (!targetUrl) {
     console.warn("Google Sheet Script URL is not configured. Skipping Google Sheets logging.");
@@ -90,12 +90,22 @@ async function postGameJamRegistration(
       body: JSON.stringify(data),
     });
 
-    const confirmed = await verifyRegistrationStatus(
-      targetUrl,
-      registrationId,
-      typeof data.eventId === "string" ? data.eventId : "",
-      expectedStatus
-    );
+    let confirmed: boolean;
+    try {
+      confirmed = await verifyRegistrationStatus(
+        targetUrl,
+        registrationId,
+        typeof data.eventId === "string" ? data.eventId : "",
+        expectedStatus
+      );
+    } catch (error) {
+      console.warn("Registration was sent to Google Sheets, but confirmation could not be checked:", error);
+      return {
+        success: true,
+        warning: "Registration was sent, but Google Sheets confirmation is unavailable. Check the sheet before retrying.",
+      };
+    }
+
     return confirmed
       ? { success: true, message: "Registration confirmed in Google Sheets." }
       : { success: false, message: "Google Sheets did not confirm the expected registration status." };
@@ -163,7 +173,7 @@ async function postToGoogleScript(
 export async function submitTeamRegistration(
   payload: TeamRegistrationPayload,
   customSheetUrl?: string
-): Promise<{ success: boolean; message?: string }> {
+): Promise<{ success: boolean; message?: string; warning?: string }> {
   return postGameJamRegistration(
     {
       formType: "gamejam_registration",
@@ -181,7 +191,7 @@ export async function updateTeamRegistrationPayment(
     "registrationId" | "eventId" | "transactionUtr" | "screenshotBase64" | "screenshotFileName"
   >,
   customSheetUrl?: string
-): Promise<{ success: boolean; message?: string }> {
+): Promise<{ success: boolean; message?: string; warning?: string }> {
   const expectedStatus =
     payload.transactionUtr?.trim() && payload.screenshotBase64
       ? "PENDING_VERIFICATION"

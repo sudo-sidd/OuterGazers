@@ -92,6 +92,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
   const [confirmedRegId, setConfirmedRegId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [submittedPaymentStatus, setSubmittedPaymentStatus] = useState<"PENDING" | "PENDING_VERIFICATION">("PENDING");
@@ -249,6 +250,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   const handleProceedToReview = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     // Leader Validation
     if (!leaderName.trim() || !leaderEmail.trim() || !leaderPhone.trim()) {
@@ -312,6 +314,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
         setErrorMessage(res.message || "Could not save your team details. Please try again.");
         return;
       }
+      setNoticeMessage(res.warning || null);
       setStep(3);
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Could not save your team details. Please try again.");
@@ -323,6 +326,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   // Save free registrations or update an existing paid registration with payment proof.
   const handleSubmitRegistration = async () => {
     setErrorMessage(null);
+    setNoticeMessage(null);
 
     if (!isFreeEvent && (!transactionUtr.trim() || !screenshotBase64)) {
       setErrorMessage("Enter the UTR and attach the payment screenshot to submit payment details.");
@@ -358,6 +362,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
           );
       if (res.success) {
         setSubmittedPaymentStatus(paymentStatus);
+        setNoticeMessage(res.warning || null);
         setIsProcessing(false);
         setStep(4); // Advance to Success Screen
       } else {
@@ -488,6 +493,12 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                 <div className="mx-5 md:mx-6 mt-3 p-3 rounded-lg bg-red-950/30 border border-red-800/50 text-red-400 text-xs flex items-center gap-2">
                   <AlertCircle size={16} className="shrink-0" />
                   <span>{errorMessage}</span>
+                </div>
+              )}
+              {noticeMessage && (
+                <div className="mx-5 md:mx-6 mt-3 p-3 rounded-lg bg-amber-950/30 border border-amber-800/50 text-amber-300 text-xs flex items-center gap-2">
+                  <AlertCircle size={16} className="shrink-0" />
+                  <span>{noticeMessage}</span>
                 </div>
               )}
             </div>
