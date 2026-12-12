@@ -9,6 +9,105 @@ export interface ContactPayload {
   submittedAt: string;
 }
 
+interface RegistrationStatusResponse {
+  found: boolean;
+  paymentStatus?: string;
+}
+
+function verifyRegistrationStatus(
+  targetUrl: string,
+  registrationId: string,
+  eventId: string,
+  expectedStatus: string
+): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const callbackName = `__ogRegistrationCheck_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const script = document.createElement("script");
+    const statusUrl = new URL(targetUrl);
+    let settled = false;
+
+    const cleanup = () => {
+      window.clearTimeout(timeoutId);
+      script.remove();
+      Reflect.deleteProperty(window, callbackName);
+    };
+
+    const timeoutId = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("Timed out confirming the registration in Google Sheets."));
+    }, 10000);
+
+    const callback = (status: RegistrationStatusResponse) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(Boolean(status?.found && status.paymentStatus === expectedStatus));
+    };
+    Reflect.set(window, callbackName, callback);
+
+    statusUrl.searchParams.set("action", "registration_status");
+    statusUrl.searchParams.set("registrationId", registrationId);
+    statusUrl.searchParams.set("eventId", eventId);
+    statusUrl.searchParams.set("callback", callbackName);
+    script.async = true;
+    script.src = statusUrl.toString();
+    script.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("Could not verify the registration with Google Sheets."));
+    };
+    script.onload = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(new Error("The Apps Script did not return a registration status. Redeploy the updated script."));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+async function postGameJamRegistration(
+  data: Record<string, unknown>,
+  registrationId: string,
+  expectedStatus: string,
+  customUrl?: string
+): Promise<{ success: boolean; message?: string }> {
+  const targetUrl = customUrl || GOOGLE_SHEET_SCRIPT_URL;
+  if (!targetUrl) {
+    console.warn("Google Sheet Script URL is not configured. Skipping Google Sheets logging.");
+    return { success: false, message: "Google Sheet URL is not configured." };
+  }
+
+  try {
+    await fetch(targetUrl, {
+      method: "POST",
+      mode: "no-cors",
+      cache: "no-cache",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(data),
+    });
+
+    const confirmed = await verifyRegistrationStatus(
+      targetUrl,
+      registrationId,
+      typeof data.eventId === "string" ? data.eventId : "",
+      expectedStatus
+    );
+    return confirmed
+      ? { success: true, message: "Registration confirmed in Google Sheets." }
+      : { success: false, message: "Google Sheets did not confirm the expected registration status." };
+  } catch (error) {
+    console.error("Could not confirm game jam registration in Google Sheets:", error);
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : "Could not confirm the registration in Google Sheets.",
+    };
+  }
+}
+
 /**
  * Sends data to the Google Apps Script Web App.
  * Uses text/plain body to prevent CORS preflight blocks across static origins.
@@ -65,11 +164,35 @@ export async function submitTeamRegistration(
   payload: TeamRegistrationPayload,
   customSheetUrl?: string
 ): Promise<{ success: boolean; message?: string }> {
-  return postToGoogleScript(
+  return postGameJamRegistration(
     {
       formType: "gamejam_registration",
       ...payload,
     },
+    payload.registrationId,
+    payload.paymentStatus,
+    customSheetUrl
+  );
+}
+
+export async function updateTeamRegistrationPayment(
+  payload: Pick<
+    TeamRegistrationPayload,
+    "registrationId" | "eventId" | "transactionUtr" | "screenshotBase64" | "screenshotFileName"
+  >,
+  customSheetUrl?: string
+): Promise<{ success: boolean; message?: string }> {
+  const expectedStatus =
+    payload.transactionUtr?.trim() && payload.screenshotBase64
+      ? "PENDING_VERIFICATION"
+      : "PENDING";
+  return postGameJamRegistration(
+    {
+      formType: "gamejam_payment_update",
+      ...payload,
+    },
+    payload.registrationId,
+    expectedStatus,
     customSheetUrl
   );
 }

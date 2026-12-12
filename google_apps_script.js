@@ -13,7 +13,7 @@
  * 5. Click the blue "Deploy" button (top right) > "New deployment" (or "Manage deployments" > edit).
  * 6. Select type: "Web app" (click gear icon > Web app).
  * 7. Set:
- *    - Description: "OuterGazers API v2 (UPI Screenshot Support)"
+ *    - Description: "OuterGazers API v3 (Registration & Payment Updates)"
  *    - Execute as: "Me" (your email)
  *    - Who has access: "Anyone" (CRITICAL: this allows the website to POST to it)
  * 8. Click "Deploy", and authorize permissions when prompted (includes Google Drive
@@ -28,10 +28,46 @@
 const DISCORD_WEBHOOK_URL = ""; 
 
 function doGet(e) {
+  if (e && e.parameter && e.parameter.action === "registration_status") {
+    const callback = String(e.parameter.callback || "");
+    if (!/^[A-Za-z_$][0-9A-Za-z_$]*$/.test(callback)) {
+      return jsonResponse({ status: "error", message: "Invalid callback name" });
+    }
+
+    const result = getGameJamRegistrationStatus(e.parameter);
+    return ContentService
+      .createTextOutput("window[" + JSON.stringify(callback) + "](" + JSON.stringify(result) + ");")
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+
   return jsonResponse({
     status: "active",
     message: "OuterGazers Google Sheets & Drive API is live and ready for registrations."
   });
+}
+
+function getGameJamRegistrationStatus(parameters) {
+  const sheetName = parameters.eventId === "intercollege-gamejam-2026"
+    ? "InterCollege_Registrations"
+    : "GameJam_Registrations";
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2 || !parameters.registrationId) {
+    return { found: false };
+  }
+
+  const registrationCell = sheet
+    .getRange(2, 2, sheet.getLastRow() - 1, 1)
+    .createTextFinder(String(parameters.registrationId))
+    .matchEntireCell(true)
+    .findNext();
+  if (!registrationCell) {
+    return { found: false };
+  }
+
+  return {
+    found: true,
+    paymentStatus: sheet.getRange(registrationCell.getRow(), 8).getValue()
+  };
 }
 
 function doPost(e) {
@@ -50,7 +86,18 @@ function doPost(e) {
       }
       return jsonResponse({
         status: "success",
-        message: "Registration and payment proof logged successfully",
+        message: "Registration logged successfully",
+        registrationId: data.registrationId,
+        screenshotUrl: screenshotUrl || null
+      });
+    } else if (data.formType === "gamejam_payment_update") {
+      const screenshotUrl = handleGameJamPaymentUpdate(ss, data);
+      if (DISCORD_WEBHOOK_URL) {
+        sendDiscordPaymentUpdate(data, screenshotUrl);
+      }
+      return jsonResponse({
+        status: "success",
+        message: "Payment details updated successfully",
         registrationId: data.registrationId,
         screenshotUrl: screenshotUrl || null
       });
@@ -120,40 +167,7 @@ function handleGameJamRegistration(ss, data) {
     }
   }
 
-  // 1. Save uploaded screenshot image to Google Drive
-  let screenshotUrl = "";
-  if (data.screenshotBase64) {
-    try {
-      const folderName = "OuterGazers_GameJam_Screenshots";
-      const folders = DriveApp.getFoldersByName(folderName);
-      const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
-
-      let base64String = data.screenshotBase64;
-      let contentType = "image/jpeg";
-
-      if (base64String.indexOf(",") > -1) {
-        const parts = base64String.split(",");
-        const match = parts[0].match(/:(.*?);/);
-        if (match) contentType = match[1];
-        base64String = parts[1];
-      }
-
-      const decodedBytes = Utilities.base64Decode(base64String);
-      const regId = data.registrationId || ("REG_" + Date.now());
-      const teamSafe = (data.teamName || "Team").replace(/[^a-zA-Z0-9_-]/g, "_");
-      const fileName = data.screenshotFileName || (regId + "_" + teamSafe + "_payment_proof.jpg");
-
-      const blob = Utilities.newBlob(decodedBytes, contentType, fileName);
-      const file = folder.createFile(blob);
-
-      // Make file viewable by anyone with the link so organizers clicking from the sheet can view
-      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-      screenshotUrl = file.getUrl();
-    } catch (fileErr) {
-      Logger.log("Failed to save screenshot file to Drive: " + fileErr.toString());
-      screenshotUrl = "Upload error: " + fileErr.toString();
-    }
-  }
+  const screenshotUrl = savePaymentScreenshot(data);
 
   const leader = data.leader || {};
   const members = data.members || [];
@@ -184,7 +198,7 @@ function handleGameJamRegistration(ss, data) {
     data.collegeName || "",
     data.teamSize || "",
     data.totalAmount || "",
-    data.paymentStatus || "PENDING_VERIFICATION",
+    data.paymentStatus || "PENDING",
     data.transactionUtr || data.paymentReference || "N/A",
     screenshotCell,
     leader.name || "",
@@ -195,8 +209,98 @@ function handleGameJamRegistration(ss, data) {
     formatMember(m4) || "N/A"
   ];
 
-  sheet.appendRow(row);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const existingRegistration = sheet.getLastRow() > 1
+      ? sheet.getRange(2, 2, sheet.getLastRow() - 1, 1)
+        .createTextFinder(String(data.registrationId || ""))
+        .matchEntireCell(true)
+        .findNext()
+      : null;
+
+    if (existingRegistration) {
+      const rowNumber = existingRegistration.getRow();
+      sheet.getRange(rowNumber, 3, 1, 5).setValues([row.slice(2, 7)]);
+      sheet.getRange(rowNumber, 11, 1, 6).setValues([row.slice(10, 16)]);
+      if (data.screenshotBase64 || data.transactionUtr) {
+        sheet.getRange(rowNumber, 8, 1, 3).setValues([row.slice(7, 10)]);
+      }
+    } else {
+      sheet.appendRow(row);
+    }
+  } finally {
+    lock.releaseLock();
+  }
   return screenshotUrl;
+}
+
+function handleGameJamPaymentUpdate(ss, data) {
+  if (!data.registrationId) {
+    throw new Error("Registration ID is required to update payment details.");
+  }
+
+  const sheetName = data.eventId === "intercollege-gamejam-2026"
+    ? "InterCollege_Registrations"
+    : "GameJam_Registrations";
+  const sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) {
+    throw new Error("Registration was not found. Submit the team details before payment.");
+  }
+
+  const screenshotUrl = savePaymentScreenshot(data);
+  const hasUtr = Boolean(data.transactionUtr && String(data.transactionUtr).trim());
+  const hasScreenshot = Boolean(data.screenshotBase64 && screenshotUrl);
+  const paymentStatus = hasUtr && hasScreenshot ? "PENDING_VERIFICATION" : "PENDING";
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const registrationCell = sheet
+      .getRange(2, 2, sheet.getLastRow() - 1, 1)
+      .createTextFinder(String(data.registrationId))
+      .matchEntireCell(true)
+      .findNext();
+    if (!registrationCell) {
+      throw new Error("Registration " + data.registrationId + " was not found.");
+    }
+    const row = registrationCell.getRow();
+
+    sheet.getRange(row, 8).setValue(paymentStatus);
+    sheet.getRange(row, 9).setValue(hasUtr ? String(data.transactionUtr).trim() : "N/A");
+    if (hasScreenshot) {
+      sheet.getRange(row, 10).setFormula('=HYPERLINK("' + screenshotUrl + '", "View Screenshot")');
+    }
+  } finally {
+    lock.releaseLock();
+  }
+
+  return screenshotUrl;
+}
+
+function savePaymentScreenshot(data) {
+  if (!data.screenshotBase64) return "";
+
+  const folderName = "OuterGazers_GameJam_Screenshots";
+  const folders = DriveApp.getFoldersByName(folderName);
+  const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+
+  let base64String = data.screenshotBase64;
+  let contentType = "image/jpeg";
+  if (base64String.indexOf(",") > -1) {
+    const parts = base64String.split(",");
+    const match = parts[0].match(/:(.*?);/);
+    if (match) contentType = match[1];
+    base64String = parts[1];
+  }
+
+  const decodedBytes = Utilities.base64Decode(base64String);
+  const regId = data.registrationId || ("REG_" + Date.now());
+  const teamSafe = (data.teamName || "Team").replace(/[^a-zA-Z0-9_-]/g, "_");
+  const fileName = data.screenshotFileName || (regId + "_" + teamSafe + "_payment_proof.jpg");
+  const file = folder.createFile(Utilities.newBlob(decodedBytes, contentType, fileName));
+  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  return file.getUrl();
 }
 
 function handleContactInquiry(ss, data) {
@@ -312,7 +416,7 @@ function sendDiscordAlert(data, screenshotUrl) {
     }
 
     const payload = {
-      content: "🚀 **NEW GAME JAM REGISTRATION RECEIVED (UPI PAYMENT PROOF ATTACHED)!**",
+      content: "🚀 **NEW GAME JAM REGISTRATION RECEIVED!**",
       embeds: [
         {
           title: "Team: " + data.teamName,
@@ -332,6 +436,46 @@ function sendDiscordAlert(data, screenshotUrl) {
     });
   } catch (err) {
     Logger.log("Discord alert failed: " + err.toString());
+  }
+}
+
+function sendDiscordPaymentUpdate(data, screenshotUrl) {
+  try {
+    const hasUtr = Boolean(data.transactionUtr && String(data.transactionUtr).trim());
+    const hasScreenshot = Boolean(data.screenshotBase64 && screenshotUrl);
+    const fields = [
+      { name: "Registration ID", value: String(data.registrationId), inline: true },
+      {
+        name: "Payment Status",
+        value: hasUtr && hasScreenshot ? "PENDING_VERIFICATION" : "PENDING",
+        inline: true
+      },
+      { name: "Transaction UTR / Ref", value: data.transactionUtr || "Not provided", inline: false }
+    ];
+
+    if (hasScreenshot) {
+      fields.push({
+        name: "Payment Screenshot",
+        value: "[View Payment Screenshot in Google Drive](" + screenshotUrl + ")",
+        inline: false
+      });
+    }
+
+    UrlFetchApp.fetch(DISCORD_WEBHOOK_URL, {
+      method: "post",
+      contentType: "application/json",
+      payload: JSON.stringify({
+        content: "💳 **GAME JAM PAYMENT DETAILS UPDATED!**",
+        embeds: [{
+          title: "Registration: " + data.registrationId,
+          color: 46376,
+          fields: fields
+        }]
+      }),
+      muteHttpExceptions: true
+    });
+  } catch (err) {
+    Logger.log("Discord payment update alert failed: " + err.toString());
   }
 }
 

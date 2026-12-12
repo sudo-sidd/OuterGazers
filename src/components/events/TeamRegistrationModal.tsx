@@ -21,8 +21,6 @@ import {
   Upload,
   FileImage,
   Trash2,
-  Smartphone,
-  QrCode,
   Sparkles,
   Trophy,
   GraduationCap
@@ -30,7 +28,7 @@ import {
 import { GameJamEvent, TeamRegistrationPayload, TeamMember } from "@/types";
 import { WHATSAPP_GROUP_INVITE_URL, UPI_PAYMENT_CONFIG } from "@/constants";
 import { generateUpiPaymentUrl, generateUpiQrCodeUrl, compressImageToBase64 } from "@/lib/upi";
-import { submitTeamRegistration } from "@/lib/sheets";
+import { submitTeamRegistration, updateTeamRegistrationPayment } from "@/lib/sheets";
 
 interface ModalProps {
   event: GameJamEvent;
@@ -96,6 +94,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmedRegId, setConfirmedRegId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState(false);
+  const [submittedPaymentStatus, setSubmittedPaymentStatus] = useState<"PENDING" | "PENDING_VERIFICATION">("PENDING");
 
   // Per-event overrides with fallback to studio defaults
   const eventUpiId = event.upiId || UPI_PAYMENT_CONFIG.upiId;
@@ -106,6 +105,72 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   const totalAmount = isFreeEvent ? 0 : teamSize * event.pricePerPerson;
   const upiPaymentUrl = generateUpiPaymentUrl(totalAmount, teamName || "OuterGazer", eventUpiId, eventPayeeName);
   const upiQrCodeUrl = generateUpiQrCodeUrl(upiPaymentUrl, 280);
+
+  const buildRegistrationPayload = (
+    registrationId: string,
+    paymentStatus: TeamRegistrationPayload["paymentStatus"]
+  ): TeamRegistrationPayload => {
+    const leader: TeamMember = {
+      name: isSietIntraEvent
+        ? `${leaderName.trim()} [Roll No: ${leaderRollNo.trim()}]`
+        : leaderName.trim(),
+      email: leaderEmail.trim(),
+      phone: leaderPhone.trim(),
+      discordTag: leaderDiscord.trim() || undefined,
+      college: collegeName.trim(),
+    };
+
+    const membersList: TeamMember[] = [];
+    if (member2Name.trim()) {
+      membersList.push({
+        name: isSietIntraEvent
+          ? `${member2Name.trim()} [Roll No: ${member2RollNo.trim()}]`
+          : member2Name.trim(),
+        phone: member2Phone.trim(),
+        discordTag: member2Discord.trim() || undefined,
+        college: collegeName.trim(),
+      });
+    }
+    if (member3Name.trim()) {
+      membersList.push({
+        name: isSietIntraEvent
+          ? `${member3Name.trim()} [Roll No: ${member3RollNo.trim()}]`
+          : member3Name.trim(),
+        phone: member3Phone.trim(),
+        discordTag: member3Discord.trim() || undefined,
+        college: collegeName.trim(),
+      });
+    }
+    if (teamSize === 4 && member4Name.trim()) {
+      membersList.push({
+        name: isSietIntraEvent
+          ? `${member4Name.trim()} [Roll No: ${member4RollNo.trim()}]`
+          : member4Name.trim(),
+        phone: member4Phone.trim(),
+        discordTag: member4Discord.trim() || undefined,
+        college: collegeName.trim(),
+      });
+    }
+
+    return {
+      registrationId,
+      eventId: event.id,
+      eventTitle: event.title,
+      teamName: teamName.trim(),
+      collegeName: `${collegeName.trim()} ${department.trim() ? `(${department.trim()})` : ""}`,
+      teamSize,
+      totalAmount,
+      theme: isSietIntraEvent ? selectedTheme : undefined,
+      leader,
+      members: membersList,
+      paymentStatus,
+      transactionUtr: isFreeEvent ? "SIET_FREE_ENTRY" : undefined,
+      notes: isSietIntraEvent
+        ? `SIET Intra Jam | Theme: ${selectedTheme} | Leader Roll: ${leaderRollNo.trim()} | Dept: ${department.trim() || "N/A"}`
+        : `Inter-College Game Jam | College: ${collegeName.trim()} | Theme announced at event`,
+      submittedAt: new Date().toISOString(),
+    };
+  };
 
   // Lock body scroll and pause heavy background canvases when modal is open
   useEffect(() => {
@@ -156,10 +221,15 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
     }
   };
 
-  const copyUpiId = () => {
-    navigator.clipboard.writeText(eventUpiId);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 2000);
+  const copyUpiId = async () => {
+    try {
+      await navigator.clipboard.writeText(eventUpiId);
+      setErrorMessage(null);
+      setCopiedUpi(true);
+      setTimeout(() => setCopiedUpi(false), 2000);
+    } catch {
+      setErrorMessage("Could not copy the UPI ID. Select and copy it manually.");
+    }
   };
 
   // Validate Step 1 (Team Name & Team Count)
@@ -176,7 +246,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   };
 
   // Validate Step 2 (all participants need contact details; SIET roll numbers are intra-event only)
-  const handleProceedToReview = (e: React.FormEvent) => {
+  const handleProceedToReview = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -222,92 +292,72 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
       }
     }
 
-    setStep(3);
+    if (isFreeEvent) {
+      setStep(3);
+      return;
+    }
+
+    setIsProcessing(true);
+    const registrationId =
+      confirmedRegId ||
+      `${isSietIntraEvent ? "SIET-INTRA" : "OG-INTER"}-${Math.floor(100000 + Math.random() * 900000)}`;
+    setConfirmedRegId(registrationId);
+
+    try {
+      const res = await submitTeamRegistration(
+        buildRegistrationPayload(registrationId, "PENDING"),
+        eventSheetUrl
+      );
+      if (!res.success) {
+        setErrorMessage(res.message || "Could not save your team details. Please try again.");
+        return;
+      }
+      setStep(3);
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : "Could not save your team details. Please try again.");
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
-  // Submit Registration (handles free and paid team registrations)
+  // Save free registrations or update an existing paid registration with payment proof.
   const handleSubmitRegistration = async () => {
     setErrorMessage(null);
 
-    if (!isFreeEvent && !screenshotBase64) {
-      setErrorMessage("Please upload your payment confirmation screenshot before submitting registration.");
+    if (!isFreeEvent && (!transactionUtr.trim() || !screenshotBase64)) {
+      setErrorMessage("Enter the UTR and attach the payment screenshot to submit payment details.");
       return;
     }
 
     setIsProcessing(true);
 
-    const generatedRegId =
-      confirmedRegId ||
+    const generatedRegId = confirmedRegId ||
       `${isSietIntraEvent ? "SIET-INTRA" : "OG-INTER"}-${Math.floor(100000 + Math.random() * 900000)}`;
     setConfirmedRegId(generatedRegId);
 
-    const leader: TeamMember = {
-      name: isSietIntraEvent
-        ? `${leaderName.trim()} [Roll No: ${leaderRollNo.trim()}]`
-        : leaderName.trim(),
-      email: leaderEmail.trim(),
-      phone: leaderPhone.trim(),
-      discordTag: leaderDiscord.trim() || undefined,
-      college: collegeName.trim(),
-    };
-
-    const membersList: TeamMember[] = [];
-    if (member2Name.trim()) {
-      membersList.push({
-        name: isSietIntraEvent
-          ? `${member2Name.trim()} [Roll No: ${member2RollNo.trim()}]`
-          : member2Name.trim(),
-        phone: member2Phone.trim(),
-        discordTag: member2Discord.trim() || undefined,
-        college: collegeName.trim(),
-      });
-    }
-    if (member3Name.trim()) {
-      membersList.push({
-        name: isSietIntraEvent
-          ? `${member3Name.trim()} [Roll No: ${member3RollNo.trim()}]`
-          : member3Name.trim(),
-        phone: member3Phone.trim(),
-        discordTag: member3Discord.trim() || undefined,
-        college: collegeName.trim(),
-      });
-    }
-    if (teamSize === 4 && member4Name.trim()) {
-      membersList.push({
-        name: isSietIntraEvent
-          ? `${member4Name.trim()} [Roll No: ${member4RollNo.trim()}]`
-          : member4Name.trim(),
-        phone: member4Phone.trim(),
-        discordTag: member4Discord.trim() || undefined,
-        college: collegeName.trim(),
-      });
-    }
-
-    const teamSafe = teamName.trim().replace(/[^a-zA-Z0-9_-]/g, "_");
-    const payload: TeamRegistrationPayload = {
-      registrationId: generatedRegId,
-      eventId: event.id,
-      eventTitle: event.title,
-      teamName: teamName.trim(),
-      collegeName: `${collegeName.trim()} ${department.trim() ? `(${department.trim()})` : ""}`,
-      teamSize,
-      totalAmount,
-      theme: isSietIntraEvent ? selectedTheme : undefined,
-      leader,
-      members: membersList,
-      paymentStatus: isFreeEvent ? "FREE" : "PENDING_VERIFICATION",
-      transactionUtr: isFreeEvent ? "SIET_FREE_ENTRY" : transactionUtr.trim() || undefined,
-      screenshotBase64: isFreeEvent ? undefined : screenshotBase64 || undefined,
-      screenshotFileName: isFreeEvent ? undefined : `${generatedRegId}_${teamSafe}_payment.jpg`,
-      notes: isSietIntraEvent
-        ? `SIET Intra Jam | Theme: ${selectedTheme} | Leader Roll: ${leaderRollNo.trim()} | Dept: ${department.trim() || "N/A"}`
-        : `Inter-College Game Jam | College: ${collegeName.trim()} | Theme announced at event`,
-      submittedAt: new Date().toISOString(),
-    };
-
     try {
-      const res = await submitTeamRegistration(payload, eventSheetUrl);
+      const paymentStatus = transactionUtr.trim() && screenshotBase64
+        ? "PENDING_VERIFICATION"
+        : "PENDING";
+      const res = isFreeEvent
+        ? await submitTeamRegistration(
+            buildRegistrationPayload(generatedRegId, "FREE"),
+            eventSheetUrl
+          )
+        : await updateTeamRegistrationPayment(
+            {
+              registrationId: generatedRegId,
+              eventId: event.id,
+              transactionUtr: transactionUtr.trim(),
+              screenshotBase64: screenshotBase64 || undefined,
+              screenshotFileName: screenshotBase64
+                ? `${generatedRegId}_${teamName.trim().replace(/[^a-zA-Z0-9_-]/g, "_")}_payment.jpg`
+                : undefined,
+            },
+            eventSheetUrl
+          );
       if (res.success) {
+        setSubmittedPaymentStatus(paymentStatus);
         setIsProcessing(false);
         setStep(4); // Advance to Success Screen
       } else {
@@ -428,7 +478,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                   </span>
                   <span className="text-zinc-700">───</span>
                   <span className={step === 3 ? "text-[#00b4d8] font-bold" : "text-zinc-600"}>
-                    {isFreeEvent ? "03. Review & Confirm" : "03. UPI Pay & Screenshot"}
+                    {isFreeEvent ? "03. Review & Confirm" : "03. UPI Payment & UTR"}
                   </span>
                 </div>
               )}
@@ -593,6 +643,11 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                       {isSietIntraEvent ? "SIET Student Verification" : "Student team details"}
                     </span>
                   </div>
+                  {!isFreeEvent && (
+                    <p className="rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/5 p-3 text-xs leading-relaxed text-zinc-300">
+                      Your team details will be saved to the registration sheet before you continue to payment.
+                    </p>
+                  )}
 
                   {/* Team Leader Details */}
                   <div className="p-4 bg-zinc-950/70 border border-zinc-800 rounded-lg space-y-3 text-left">
@@ -891,10 +946,20 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
 
                     <button
                       type="submit"
-                      className="px-6 py-3 bg-[#00b4d8] hover:bg-white text-black font-bold text-xs uppercase tracking-wider rounded-lg transition-colors flex items-center gap-2"
+                      disabled={isProcessing}
+                      className="px-6 py-3 bg-[#00b4d8] hover:bg-white text-black font-bold text-xs uppercase tracking-wider rounded-lg transition-colors flex items-center gap-2 disabled:opacity-50"
                     >
-                      {isFreeEvent ? "Review & Confirm (Free)" : "Proceed to UPI Pay"}
-                      <ChevronRight size={16} />
+                      {isProcessing ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" />
+                          Saving Team Details...
+                        </>
+                      ) : (
+                        <>
+                          {isFreeEvent ? "Review & Confirm (Free)" : "Save Details & Continue to Payment"}
+                          <ChevronRight size={16} />
+                        </>
+                      )}
                     </button>
                   </div>
                 </form>
@@ -998,72 +1063,91 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                     <div className="p-5 rounded-xl bg-gradient-to-b from-zinc-900/90 to-zinc-950 border border-[#00b4d8]/40 space-y-4 shadow-xl">
                       <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                         <div className="flex items-center gap-2">
-                          <QrCode size={18} className="text-[#00b4d8]" />
+                          <Copy size={18} className="text-[#00b4d8]" />
                           <span className="font-bold text-white text-sm uppercase tracking-wide font-sans">
-                            Scan &amp; Pay via UPI
+                            Pay by UPI
                           </span>
                         </div>
                         <span className="text-[10px] font-bold font-sans bg-[#00b4d8]/10 text-[#00b4d8] border border-[#00b4d8]/30 px-2 py-0.5 rounded uppercase">
-                          Instant UPI Transfer
+                          Copy UPI ID recommended
                         </span>
                       </div>
 
                       <div className="flex flex-col sm:flex-row items-center gap-6">
-                        <div className="shrink-0 p-3 bg-white rounded-xl shadow-lg shadow-black/60 flex flex-col items-center">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={event.upiQrImageUrl || upiQrCodeUrl}
-                            alt={`UPI payment QR code for ${eventUpiId}`}
-                            width={190}
-                            height={190}
-                            className="w-44 h-44 sm:w-48 sm:h-48 object-contain"
-                          />
-                          <span className="text-[10px] font-bold text-zinc-800 mt-1 uppercase tracking-wider">
-                            Pay ₹{totalAmount}
-                          </span>
-                        </div>
-
-                        <div className="flex-1 space-y-3 w-full">
-                          <p className="text-xs text-zinc-300 leading-relaxed font-sans">
-                            Scan using Google Pay, PhonePe, Paytm, BHIM, or any banking app.
-                          </p>
-
-                          <div className="p-3 bg-zinc-950 border border-zinc-800 rounded-lg space-y-1.5 text-xs">
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500 font-mono text-[11px]">UPI ID:</span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-white font-mono font-bold">{eventUpiId}</span>
-                                <button
-                                  type="button"
-                                  onClick={copyUpiId}
-                                  className="text-zinc-400 hover:text-white p-1 rounded hover:bg-zinc-800 transition-colors"
-                                  title="Copy UPI ID"
-                                >
-                                  {copiedUpi ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                                </button>
-                              </div>
+                        <div className="flex-1 space-y-4 w-full">
+                          <div className="space-y-2">
+                            <span className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                              Pay directly with UPI ID
+                            </span>
+                            <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 bg-zinc-950 border border-zinc-800 rounded-lg">
+                              <span className="min-w-0 flex-1 break-all text-white font-mono font-bold">
+                                {eventUpiId}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={copyUpiId}
+                                className="inline-flex shrink-0 items-center justify-center gap-2 py-2 px-3 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-colors border border-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00b4d8]"
+                                aria-label={copiedUpi ? "UPI ID copied" : "Copy UPI ID"}
+                              >
+                                {copiedUpi ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                                {copiedUpi ? "Copied" : "Copy UPI ID"}
+                              </button>
                             </div>
-
-                            <div className="flex items-center justify-between">
-                              <span className="text-zinc-500 font-mono text-[11px]">Exact Amount:</span>
+                            <div className="flex items-center justify-between text-xs">
+                              <span className="text-zinc-400">Exact amount</span>
                               <span className="text-emerald-400 font-bold font-mono">₹{totalAmount}</span>
                             </div>
                           </div>
 
-                          <div className="pt-1">
-                            <a
-                              href={upiPaymentUrl}
-                              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-colors border border-zinc-700"
-                            >
-                              <Smartphone size={14} className="text-[#00b4d8]" />
-                              Tap to Open in UPI App
-                            </a>
+                          <p className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">
+                            If payment doesn&apos;t go through because of a transaction limit, copy the UPI ID and try paying directly from your UPI app.
+                          </p>
+
+                          <div className="flex flex-col sm:flex-row items-center gap-4 border-t border-zinc-800 pt-4">
+                            <div className="shrink-0 p-2 bg-white rounded-xl flex flex-col items-center">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={event.upiQrImageUrl || upiQrCodeUrl}
+                                alt={`UPI payment QR code for ${eventUpiId}`}
+                                width={150}
+                                height={150}
+                                className="w-32 h-32 object-contain"
+                              />
+                              <span className="text-[10px] font-bold text-zinc-800 mt-1 uppercase tracking-wider">
+                                Pay ₹{totalAmount}
+                              </span>
+                            </div>
+                            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
+                              Or scan this QR code using Google Pay, PhonePe, Paytm, BHIM, or your banking app.
+                            </p>
                           </div>
                         </div>
                       </div>
 
-                      {/* Upload Box for Paid Events */}
-                      <div className="pt-2">
+                      <div className="space-y-3 border-t border-zinc-800 pt-4">
+                        <div>
+                          <label htmlFor="payment-utr" className="block text-xs font-bold text-white mb-1.5">
+                            UTR / Transaction ID <span className="text-rose-400">*</span>
+                          </label>
+                          <input
+                            id="payment-utr"
+                            type="text"
+                            value={transactionUtr}
+                            onChange={(e) => setTransactionUtr(e.target.value)}
+                            autoComplete="off"
+                            required
+                            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#00b4d8] focus:outline-none focus:ring-1 focus:ring-[#00b4d8]"
+                            placeholder="Enter the transaction ID shown in your UPI app"
+                          />
+                          <p className="mt-1.5 text-xs text-zinc-400">
+                            Find it in your payment details after completing the transfer.
+                          </p>
+                        </div>
+
+                        <p className="text-xs text-zinc-400">
+                          Your sheet status changes to <span className="font-semibold text-zinc-200">PENDING_VERIFICATION</span> after both the UTR and screenshot are submitted.
+                        </p>
+
                         {!screenshotBase64 ? (
                           <div
                             onClick={() => fileInputRef.current?.click()}
@@ -1080,7 +1164,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                                 }
                               }}
                             />
-                            <p className="text-xs font-bold text-white">Click to upload payment screenshot *</p>
+                            <p className="text-xs font-bold text-white">Add payment screenshot *</p>
                           </div>
                         ) : (
                           <div className="p-3 bg-zinc-900/70 border border-emerald-500/40 rounded-xl flex items-center justify-between">
@@ -1120,12 +1204,12 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                       {isProcessing ? (
                         <>
                           <Loader2 size={16} className="animate-spin" />
-                          Logging Registration...
+                          {isFreeEvent ? "Logging Registration..." : "Updating Payment Details..."}
                         </>
                       ) : (
                         <>
                           <ShieldCheck size={16} />
-                          {isFreeEvent ? "Confirm & Register Squad (Free)" : "Submit Registration & Proof"}
+                          {isFreeEvent ? "Confirm & Register Squad (Free)" : "Submit Payment Details"}
                         </>
                       )}
                     </button>
@@ -1202,7 +1286,9 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                     <div className="flex justify-between items-center pt-0.5">
                       <span className="text-zinc-400 uppercase font-bold">Registration Fee</span>
                       <span className="text-emerald-400 font-bold text-sm">
-                        {isFreeEvent ? "₹0 · 100% FREE" : `₹${totalAmount} · PAYMENT PENDING VERIFICATION`}
+                        {isFreeEvent
+                          ? "₹0 · 100% FREE"
+                          : `₹${totalAmount} · ${submittedPaymentStatus === "PENDING_VERIFICATION" ? "PAYMENT PENDING VERIFICATION" : "PAYMENT DETAILS PENDING"}`}
                       </span>
                     </div>
                   </div>
@@ -1212,7 +1298,11 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider font-sans">
                         <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      {isSietIntraEvent ? "Next Action: Join Jam Community" : "Next Action: Payment Verification"}
+                      {isSietIntraEvent
+                        ? "Next Action: Join Jam Community"
+                        : submittedPaymentStatus === "PENDING_VERIFICATION"
+                          ? "Next Action: Payment Verification"
+                          : "Next Action: Complete Payment"}
                       </div>
                       <span className="text-[10px] bg-emerald-400/10 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded font-bold font-sans uppercase">
                       {isSietIntraEvent ? "Themes Mandatory" : "Themes Revealed on Day 1"}
@@ -1226,7 +1316,9 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                         </>
                       ) : (
                         <>
-                          Your team registration has been submitted. Payment is pending verification. Organizers will share event updates and participant community invite links using the contact details provided. Five themes will be announced at 9:00 AM on December 15.
+                          Your team details are saved. {submittedPaymentStatus === "PENDING_VERIFICATION"
+                            ? "Your UTR and payment screenshot were received; payment is pending organizer verification."
+                            : "Payment details are still needed to complete registration."} Organizers will share event updates and participant community invite links using the contact details provided. Five themes will be announced at 9:00 AM on December 15.
                         </>
                       )}
                     </p>
