@@ -26,8 +26,8 @@ import {
   GraduationCap
 } from "lucide-react";
 import { GameJamEvent, TeamRegistrationPayload, TeamMember } from "@/types";
-import { WHATSAPP_GROUP_INVITE_URL, UPI_PAYMENT_CONFIG } from "@/constants";
-import { generateUpiPaymentUrl, generateUpiQrCodeUrl, compressImageToBase64 } from "@/lib/upi";
+import { WHATSAPP_GROUP_INVITE_URL, UPI_PAYMENT_CONFIG, UPI_PAYMENT_PHONE } from "@/constants";
+import { compressImageToBase64 } from "@/lib/upi";
 import { submitTeamRegistration, updateTeamRegistrationPayment } from "@/lib/sheets";
 
 interface ModalProps {
@@ -40,7 +40,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   // Steps: 
   // 1: Team & College Info
   // 2: Squad Roster (WhatsApp numbers + Student Roll / IDs + Discord)
-  // 3: Review & Confirmation (Free Pass Confirmation or UPI QR Pay)
+  // 3: Review & Confirmation (Free Pass Confirmation or Manual Payment)
   // 4: Success Confirmation & Pass
   // 5: Failed / Retry
   const isFreeEvent = event.pricePerPerson === 0;
@@ -104,9 +104,6 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
   const eventWhatsappUrl = (event as any).whatsappGroupUrl || WHATSAPP_GROUP_INVITE_URL;
 
   const totalAmount = isFreeEvent ? 0 : teamSize * event.pricePerPerson;
-  const upiPaymentUrl = generateUpiPaymentUrl(totalAmount, teamName || "OuterGazer", eventUpiId, eventPayeeName);
-  const upiQrCodeUrl = generateUpiQrCodeUrl(upiPaymentUrl, 280);
-
   const buildRegistrationPayload = (
     registrationId: string,
     paymentStatus: TeamRegistrationPayload["paymentStatus"]
@@ -1070,69 +1067,54 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                       </div>
                     </div>
                   ) : (
-                    /* ─── UPI QR PAYMENT BOX (PAID EVENTS) ─── */
+                    /* ─── MANUAL PAYMENT DETAILS (PAID EVENTS) ─── */
                     <div className="p-5 rounded-xl bg-gradient-to-b from-zinc-900/90 to-zinc-950 border border-[#00b4d8]/40 space-y-4 shadow-xl">
                       <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
                         <div className="flex items-center gap-2">
                           <Copy size={18} className="text-[#00b4d8]" />
                           <span className="font-bold text-white text-sm uppercase tracking-wide font-sans">
-                            Pay by UPI
+                            Pay manually by UPI
                           </span>
                         </div>
                         <span className="text-[10px] font-bold font-sans bg-[#00b4d8]/10 text-[#00b4d8] border border-[#00b4d8]/30 px-2 py-0.5 rounded uppercase">
-                          Copy UPI ID recommended
+                          Payment details
                         </span>
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-center gap-6">
-                        <div className="flex-1 space-y-4 w-full">
-                          <div className="space-y-2">
-                            <span className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
-                              Pay directly with UPI ID
-                            </span>
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 bg-zinc-950 border border-zinc-800 rounded-lg">
-                              <span className="min-w-0 flex-1 break-all text-white font-mono font-bold">
-                                {eventUpiId}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={copyUpiId}
-                                className="inline-flex shrink-0 items-center justify-center gap-2 py-2 px-3 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-bold uppercase tracking-wider transition-colors border border-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00b4d8]"
-                                aria-label={copiedUpi ? "UPI ID copied" : "Copy UPI ID"}
-                              >
-                                {copiedUpi ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
-                                {copiedUpi ? "Copied" : "Copy UPI ID"}
-                              </button>
-                            </div>
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-zinc-400">Exact amount</span>
-                              <span className="text-emerald-400 font-bold font-mono">₹{totalAmount}</span>
-                            </div>
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-3 text-sm">
+                          <span className="text-zinc-400">Amount to pay</span>
+                          <span className="text-emerald-400 font-bold font-mono">₹{totalAmount}</span>
+                        </div>
+                        <div className="space-y-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3">
+                          <span className="block text-xs font-bold uppercase tracking-wider text-zinc-300">
+                            Pay to {eventPayeeName}
+                          </span>
+                          <div className="flex items-center justify-between gap-3 text-sm">
+                            <span className="text-zinc-400">UPI mobile number</span>
+                            <a className="font-mono font-bold text-white hover:text-[#00b4d8]" href={`tel:${UPI_PAYMENT_PHONE}`}>
+                              {UPI_PAYMENT_PHONE}
+                            </a>
                           </div>
-
-                          <p className="rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-xs leading-relaxed text-amber-100">
-                            If payment doesn&apos;t go through because of a transaction limit, copy the UPI ID and try paying directly from your UPI app.
-                          </p>
-
-                          <div className="flex flex-col sm:flex-row items-center gap-4 border-t border-zinc-800 pt-4">
-                            <div className="shrink-0 p-2 bg-white rounded-xl flex flex-col items-center">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={event.upiQrImageUrl || upiQrCodeUrl}
-                                alt={`UPI payment QR code for ${eventUpiId}`}
-                                width={150}
-                                height={150}
-                                className="w-32 h-32 object-contain"
-                              />
-                              <span className="text-[10px] font-bold text-zinc-800 mt-1 uppercase tracking-wider">
-                                Pay ₹{totalAmount}
-                              </span>
-                            </div>
-                            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-                              Or scan this QR code using Google Pay, PhonePe, Paytm, BHIM, or your banking app.
-                            </p>
+                          <div className="flex flex-col gap-3 border-t border-zinc-800 pt-2 sm:flex-row sm:items-center sm:justify-between">
+                            <span className="min-w-0 break-all font-mono text-sm font-bold text-white">{eventUpiId}</span>
+                            <button
+                              type="button"
+                              onClick={copyUpiId}
+                              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-bold uppercase tracking-wider text-white transition-colors hover:bg-zinc-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00b4d8]"
+                              aria-label={copiedUpi ? "UPI ID copied" : "Copy UPI ID"}
+                            >
+                              {copiedUpi ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                              {copiedUpi ? "Copied" : "Copy UPI ID"}
+                            </button>
                           </div>
                         </div>
+                        <p className="text-xs leading-relaxed text-zinc-300">
+                          Pay using either the mobile number or UPI ID. Before sending, confirm the recipient name is{" "}
+                          <span className="font-semibold text-white">{eventPayeeName}</span> and the amount is correct.
+                          After paying, enter your transaction ID and upload a screenshot of the payment confirmation.
+                          Never share your UPI PIN or OTP.
+                        </p>
                       </div>
 
                       <div className="space-y-3 border-t border-zinc-800 pt-4">

@@ -43,7 +43,6 @@ export interface GameJamEvent {
   pricePerPerson: number;
   upiId?: string;
   upiPayeeName?: string;
-  upiQrImageUrl?: string;
   googleSheetScriptUrl?: string;
   minTeamSize: number;
   maxTeamSize: number;

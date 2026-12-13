@@ -169,7 +169,7 @@ export default function EventDescriptionClient({
               </h4>
               <p className="text-xs text-zinc-400 leading-relaxed">
                 {event.pricePerPerson > 0
-                  ? `₹${event.pricePerPerson * event.minTeamSize} for a ${event.minTeamSize}-member team or ₹${event.pricePerPerson * event.maxTeamSize} for a ${event.maxTeamSize}-member team. Paid collectively via UPI QR.`
+                  ? `₹${event.pricePerPerson * event.minTeamSize} for a ${event.minTeamSize}-member team or ₹${event.pricePerPerson * event.maxTeamSize} for a ${event.maxTeamSize}-member team. Paid collectively by UPI transfer.`
                   : `Free entry for collegiate teams of ${event.minTeamSize} to ${event.maxTeamSize} members.`}
               </p>
             </div>

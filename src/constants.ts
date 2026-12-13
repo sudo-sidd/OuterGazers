@@ -21,6 +21,7 @@ export const UPI_PAYMENT_CONFIG = {
   payeeName: process.env.NEXT_PUBLIC_UPI_PAYEE_NAME || "OuterGazers Studio",
   accountNote: "SIET XR Lab Game Jam Entry",
 };
+export const UPI_PAYMENT_PHONE = "6381651399";
 
 // ─── Studio Events (Managed in src/data/events.ts) ───────────────────────────
 export {

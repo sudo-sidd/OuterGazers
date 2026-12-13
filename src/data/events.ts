@@ -248,7 +248,6 @@ export const INTERCOLLEGE_GAME_JAM: EventItem = {
   whatsappGroupUrl: "https://chat.whatsapp.com/FgccrKjdgVoEZcklvGzbuS?s=cl&p=a&iam=2",
   upiId: "theprosidd@okicici",
   upiPayeeName: "The Prosidd",
-  upiQrImageUrl: "/images/intercollege-upi-qr.png",
   inclusions: [
     "Full access to the two-day onsite XR Lab event",
     "Day 1 lunch and dinner; Day 2 breakfast",

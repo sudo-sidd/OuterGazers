@@ -1,29 +1,3 @@
-import { UPI_PAYMENT_CONFIG } from "@/constants";
-
-/**
- * Constructs a standard Indian UPI deep-link URL (upi://pay?...)
- * Supported by Google Pay, PhonePe, Paytm, BHIM, CRED, Navi, etc.
- */
-export function generateUpiPaymentUrl(
-  amount: number,
-  teamName: string,
-  customUpiId?: string,
-  customPayeeName?: string
-): string {
-  const upiId = customUpiId || UPI_PAYMENT_CONFIG.upiId;
-  const payeeName = customPayeeName || UPI_PAYMENT_CONFIG.payeeName;
-  const note = `${teamName.slice(0, 20)} Jam Entry`;
-
-  return `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payeeName)}&am=${amount}&cu=INR&tn=${encodeURIComponent(note)}`;
-}
-
-/**
- * Returns a high-contrast, scannable QR code URL for the UPI URI.
- */
-export function generateUpiQrCodeUrl(upiUrl: string, size = 300): string {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=10&data=${encodeURIComponent(upiUrl)}`;
-}
-
 /**
  * Compresses an uploaded image file into a lightweight Base64 JPEG data URL.
  * Downscales images exceeding maxDimension (e.g. 1200px) on a canvas to keep upload fast
