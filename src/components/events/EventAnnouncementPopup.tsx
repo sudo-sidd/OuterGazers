@@ -383,7 +383,7 @@ export default function EventAnnouncementPopup() {
                   transition={{ delay: 0.25, duration: 0.5 }}
                   className="grid grid-cols-2 gap-2.5 mb-5"
                 >
-                  <StatBadge icon={Calendar} label="Jam Dates" value="Dec 15–16, 2026" accent="#00b4d8" />
+                  <StatBadge icon={Calendar} label="Jam Dates" value="Jan 8–9, 2027" accent="#00b4d8" />
                   <StatBadge icon={MapPin} label="Mode & Venue" value="Onsite · SIET XR Lab" accent="#00b4d8" />
                   <StatBadge icon={Trophy} label="Prize Pool" value={event.totalPrizePool} accent="#10b981" />
                   <StatBadge icon={Gamepad2} label="Jam Format" value="24 Hours · 5 Themes" accent="#7c3aed" />

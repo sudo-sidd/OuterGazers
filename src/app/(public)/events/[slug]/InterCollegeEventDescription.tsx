@@ -124,9 +124,9 @@ export default function InterCollegeEventDescription({ event }: { event: EventIt
             </p>
             <h2 className="mb-4 text-2xl font-bold">24 hours to make a game</h2>
             <p className="mb-5 text-sm leading-relaxed text-zinc-400">
-              The onsite jam begins at 9:00 AM on December 15. The five themes
+              The onsite jam begins at 9:00 AM on January 8. The five themes
               are announced at kickoff. Build onsite through the 24-hour jam;
-              development ends at 9:00 AM on December 16, with a final submission
+              development ends at 9:00 AM on January 9, with a final submission
               window until 10:00 AM. Results will be announced by noon.
             </p>
             <div className="rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/5 p-4 text-sm text-zinc-200">
@@ -225,7 +225,7 @@ export default function InterCollegeEventDescription({ event }: { event: EventIt
 
         <section className="rounded-2xl border border-zinc-800 bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 p-8 text-center md:p-12">
           <p className="mb-3 text-xs font-bold uppercase tracking-[0.3em] text-[#00b4d8]">
-            December 15–16 · SIET XR Lab
+            January 8–9 · SIET XR Lab
           </p>
           <h2 className="mb-6 text-3xl font-bold md:text-4xl">Make something in 24 hours.</h2>
           <button

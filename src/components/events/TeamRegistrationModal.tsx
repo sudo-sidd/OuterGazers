@@ -614,7 +614,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                     </p>
                   </div> : (
                     <div className="rounded-lg border border-[#00b4d8]/30 bg-[#00b4d8]/5 p-4 text-sm text-zinc-300">
-                      Five official themes will be announced at 9:00 AM on December 15. Teams will choose their theme(s) at the onsite kickoff.
+                      Five official themes will be announced at 9:00 AM on January 8. Teams will choose their theme(s) at the onsite kickoff.
                     </div>
                   )}
 
@@ -1311,7 +1311,7 @@ export default function TeamRegistrationModal({ event, isOpen, onClose }: ModalP
                         <>
                           Your team details are saved. {submittedPaymentStatus === "PENDING_VERIFICATION"
                             ? "Your UTR and payment screenshot were received; payment is pending organizer verification."
-                            : "Payment details are still needed to complete registration."} Organizers will share event updates and participant community invite links using the contact details provided. Five themes will be announced at 9:00 AM on December 15.
+                            : "Payment details are still needed to complete registration."} Organizers will share event updates and participant community invite links using the contact details provided. Five themes will be announced at 9:00 AM on January 8.
                         </>
                       )}
                     </p>
